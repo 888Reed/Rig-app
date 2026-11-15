@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,3 +24,11 @@ jobs:
         with:
           name: rig-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish APK as a release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk rig.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest rig.apk --title "Rig (latest build)" --notes "Built from ${GITHUB_SHA}" --target "${GITHUB_SHA}"
