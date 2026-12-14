@@ -21,6 +21,7 @@ class MainActivity : Activity() {
 
     private lateinit var keyField: EditText
     private lateinit var modelField: EditText
+    private lateinit var notesField: EditText
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,6 +55,16 @@ class MainActivity : Activity() {
         modelField.setText(prefs.getString(OverlayService.KEY_MODEL, OverlayService.DEFAULT_MODEL))
         col.addView(modelField)
 
+        col.addView(label("Shop notes (Rig keeps these in mind every time)"))
+        notesField = EditText(this)
+        notesField.inputType = InputType.TYPE_CLASS_TEXT or
+            InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        notesField.minLines = 3
+        notesField.maxLines = 8
+        notesField.hint = "What you work on, machines, controls, how you like answers..."
+        notesField.setText(prefs.getString(OverlayService.KEY_NOTES, ""))
+        col.addView(notesField)
+
         col.addView(button("Save") {
             save()
             toast("Saved")
@@ -67,6 +78,13 @@ class MainActivity : Activity() {
             )
         })
         col.addView(button("Start Rig") { startRig() })
+        val help = TextView(this)
+        help.text = "Glasses: pair them with the phone, start Rig, then press the glasses button and talk " +
+            "after the beep. Press again to stop Rig talking. If music from another app is playing, " +
+            "that app gets the button instead."
+        help.textSize = 13f
+        help.setPadding(0, (8 * resources.displayMetrics.density).toInt(), 0, 0)
+        col.addView(help)
         col.addView(button("Stop Rig") {
             stopService(Intent(this, OverlayService::class.java))
         })
@@ -98,6 +116,7 @@ class MainActivity : Activity() {
     private fun save() {
         getSharedPreferences(OverlayService.PREFS, Context.MODE_PRIVATE).edit()
             .putString(OverlayService.KEY_API, keyField.text.toString().trim())
+            .putString(OverlayService.KEY_NOTES, notesField.text.toString().trim())
             .putString(
                 OverlayService.KEY_MODEL,
                 modelField.text.toString().trim().ifBlank { OverlayService.DEFAULT_MODEL }
@@ -115,11 +134,39 @@ class MainActivity : Activity() {
             toast("Allow Rig over other apps first")
             return
         }
+        val missing = ArrayList<String>()
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            missing.add(Manifest.permission.RECORD_AUDIO)
+        }
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+            missing.add(Manifest.permission.POST_NOTIFICATIONS)
         }
+        if (missing.isNotEmpty()) {
+            requestPermissions(missing.toTypedArray(), 1)
+            return // launch() runs once the user answers
+        }
+        launch()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 1) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                toast("No microphone: Rig will work by typing only")
+            }
+            launch()
+        }
+    }
+
+    /** (Re)start the service so it picks up new settings and permissions. */
+    private fun launch() {
+        stopService(Intent(this, OverlayService::class.java))
         startForegroundService(Intent(this, OverlayService::class.java))
         toast("Rig is on duty")
     }

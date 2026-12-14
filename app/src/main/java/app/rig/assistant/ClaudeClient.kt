@@ -16,16 +16,34 @@ object ClaudeClient {
         "so keep them short and direct unless asked for detail. Dry humor is fine. " +
         "You cannot see the screen yet; if asked to look at something, say that feature is not built yet."
 
-    /** history is a list of (role, text) pairs, role being "user" or "assistant". */
-    fun ask(apiKey: String, model: String, history: List<Pair<String, String>>): String {
+    private const val SPOKEN_RULES =
+        "\n\nThis reply will be read aloud through the user's audio glasses, probably while their " +
+        "hands are busy on a machine. Answer in at most three short sentences of plain speech: " +
+        "no lists, markdown, symbols or code. Say numbers and units the way a person would. " +
+        "If the full answer is long, give the key step first and offer to go on."
+
+    /**
+     * history is a list of (role, text) pairs, role being "user" or "assistant".
+     * spoken = the answer will be read aloud. notes = the user's own standing notes about their work.
+     */
+    fun ask(
+        apiKey: String,
+        model: String,
+        history: List<Pair<String, String>>,
+        spoken: Boolean = false,
+        notes: String = "",
+    ): String {
+        var system = SYSTEM_PROMPT
+        if (notes.isNotBlank()) system += "\n\nNotes from the user about their work:\n" + notes.trim()
+        if (spoken) system += SPOKEN_RULES
         val messages = JSONArray()
         for ((role, text) in history) {
             messages.put(JSONObject().put("role", role).put("content", text))
         }
         val body = JSONObject()
             .put("model", model)
-            .put("max_tokens", 1024)
-            .put("system", SYSTEM_PROMPT)
+            .put("max_tokens", if (spoken) 400 else 1024)
+            .put("system", system)
             .put("messages", messages)
 
         val conn = URL(ENDPOINT).openConnection() as HttpURLConnection
